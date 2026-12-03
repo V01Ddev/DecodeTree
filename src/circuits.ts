@@ -1,4 +1,4 @@
-import type { CircuitDef, Drawing, Gate, GateKind } from './sim'
+import type { Cell, CircuitDef, Drawing, Gate, GateKind } from './sim'
 
 const PIN_X = 70 // connection point of input pins
 
@@ -239,7 +239,7 @@ function tree3to8(): CircuitDef {
     id: 'tree-3',
     title: '3-to-8 from two 2-to-4 decoders',
     short: '3→8',
-    group: 'Built from 2-to-4 blocks',
+    group: '2-to-4 blocks',
     blurb:
       'Slide 11. A1 A0 go to both 2-to-4 decoders, and an inverter on A2 (a 1-to-2 decoder) picks which one is enabled: A2 = 0 enables the top decoder (Y0–Y3), A2 = 1 enables the bottom one (Y4–Y7).',
     inputs: ['A2', 'A1', 'A0'],
@@ -295,7 +295,7 @@ function tree4to16(): CircuitDef {
     id: 'tree-4',
     title: '4-to-16 decoder from five 2-to-4 decoders',
     short: '4→16',
-    group: 'Built from 2-to-4 blocks',
+    group: '2-to-4 blocks',
     blurb:
       'Slide 12. The first 2-to-4 decodes A3 A2 and enables exactly one of Decoders 0–3; that decoder then decodes A1 A0. With EN = 0 the first decoder is off, so nothing downstream is enabled.',
     inputs: ['A3', 'A2', 'A1', 'A0'],
@@ -427,6 +427,231 @@ function bcdTo7Seg(): CircuitDef {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Multiplexers (slides 28, 30, 32).
+// ---------------------------------------------------------------------------
+export const MUX_INSET = 18 // how far the trapezoid's right edge is pulled in
+
+/** Netlist of a 2-to-1 MUX: Y = S'·I0 + S·I1. */
+function mux2Gates(p: string, s: string, i0: string, i1: string, out: string): Gate[] {
+  return [
+    { kind: 'NOT', ins: [s], out: `${p}.${s}'` },
+    { kind: 'AND', ins: [`${p}.${s}'`, i0], out: `${p}.a0` },
+    { kind: 'AND', ins: [s, i1], out: `${p}.a1` },
+    { kind: 'OR', ins: [`${p}.a0`, `${p}.a1`], out },
+  ]
+}
+
+/** Slide 29/32 style condensed table for a 4-to-1 MUX: S1 S0 pick which I matters. */
+function mux4Condensed(): CircuitDef['condensed'] {
+  const rows: NonNullable<CircuitDef['condensed']> = []
+  for (let k = 0; k < 4; k++) {
+    for (const v of [0, 1] as const) {
+      const cells: Record<string, Cell> = { S1: (k >> 1) as Cell, S0: (k & 1) as Cell }
+      for (let j = 0; j < 4; j++) cells[`I${j}`] = j === k ? v : 'X'
+      rows.push({ cells, note: `${v} = I${k}` })
+    }
+  }
+  return rows
+}
+
+// Slide 28: Y = S'·I0 + S·I1. The inverter is a 1-to-2 decoder, the ANDs enable, the OR selects.
+function mux2to1(): CircuitDef {
+  const d = emptyDrawing()
+  const gx = 300
+  const a0 = 90
+  const a1 = 210
+  const orX = 420
+  const orY = 150
+  const outX = 540
+  const gates = mux2Gates('M', 'S', 'I0', 'I1', 'Y')
+  // Rename the internal signals to the plain ones used in the drawing.
+  const sig = { sn: "M.S'", a0: 'M.a0', a1: 'M.a1' }
+
+  d.blocks.push({ x: 110, y: 235, w: 100, h: 80, title: '1-to-2 decoder', pins: [] })
+  d.inPins.push({ sig: 'I0', label: 'I0', at: [PIN_X, a0 - 10] })
+  d.inPins.push({ sig: 'I1', label: 'I1', at: [PIN_X, a1 - 10] })
+  d.inPins.push({ sig: 'S', label: 'S', at: [PIN_X, 300] })
+  d.wires.push({ sig: 'I0', pts: [[PIN_X, a0 - 10], [gx, a0 - 10]] })
+  d.wires.push({ sig: 'I1', pts: [[PIN_X, a1 - 10], [gx, a1 - 10]] })
+  d.wires.push({ sig: 'S', pts: [[PIN_X, 300], [240, 300], [240, a1 + 10], [gx, a1 + 10]] })
+  d.wires.push({ sig: 'S', pts: [[130, 300], [130, 260], [160, 260]] })
+  d.dots.push({ sig: 'S', at: [130, 300] })
+  d.gates.push({ kind: 'NOT', x: 160, cy: 260, h: 20, out: sig.sn })
+  d.wires.push({ sig: sig.sn, pts: [[160 + NOT_WIDTH, 260], [220, 260], [220, a0 + 10], [gx, a0 + 10]] })
+
+  d.gates.push({ kind: 'AND', x: gx, cy: a0, h: 40, out: sig.a0 })
+  d.gates.push({ kind: 'AND', x: gx, cy: a1, h: 40, out: sig.a1 })
+  const aOut = gateOutX('AND', gx, 40)
+  d.wires.push({ sig: sig.a0, pts: [[aOut, a0], [380, a0], [380, orY - 10], [orX, orY - 10]] })
+  d.wires.push({ sig: sig.a1, pts: [[aOut, a1], [380, a1], [380, orY + 10], [orX, orY + 10]] })
+  d.labels.push({ text: 'S′·I0', at: [aOut + 6, a0 - 8], muted: true })
+  d.labels.push({ text: 'S·I1', at: [aOut + 6, a1 - 8], muted: true })
+  d.gates.push({ kind: 'OR', x: orX, cy: orY, h: 40, out: 'Y' })
+  d.wires.push({ sig: 'Y', pts: [[gateOutX('OR', orX, 40), orY], [outX, orY]] })
+  d.outPins.push({ sig: 'Y', label: 'Y', at: [outX, orY] })
+  d.labels.push({ text: 'Y = S′I0 + S·I1', at: [orX - 10, orY + 50], muted: true })
+
+  d.width = outX + 60
+  d.height = 340
+
+  return {
+    id: 'mux-2',
+    title: '2-to-1 multiplexer',
+    short: '2→1',
+    group: 'Multiplexers',
+    blurb:
+      'Slide 28. S = 0 passes I0 to Y and S = 1 passes I1: Y = S′I0 + S·I1. The inverter is a 1-to-2 decoder, the AND gates enable one input, and the OR collects it.',
+    inputs: ['S', 'I0', 'I1'],
+    select: ['S'],
+    enable: false,
+    outputs: ['Y'],
+    gates,
+    drawing: d,
+  }
+}
+
+// Slide 30: 2-to-4 decoder + four 2-input ANDs + a 4-input OR.
+function mux4Decoder(): CircuitDef {
+  const d = emptyDrawing()
+  const data = ['I0', 'I1', 'I2', 'I3']
+  const dec = ['d0', 'd1', 'd2', 'd3']
+  const gates: Gate[] = decoderGates('DEC', ['S1', 'S0'], null, dec)
+  const bx = 200
+  const by = 380
+  const gx = 420
+  const cy = (k: number) => 80 + k * 80
+  const orX = 560
+  const orY = 200
+  const outX = 680
+
+  d.blocks.push({
+    x: bx,
+    y: by,
+    w: BLOCK_W,
+    h: BLOCK_H,
+    title: '2-to-4 decoder',
+    pins: [
+      { label: 'S1', side: 'l', y: by + BP.a1, sig: 'S1' },
+      { label: 'S0', side: 'l', y: by + BP.a0, sig: 'S0' },
+      ...dec.map((s, j) => ({ label: `${j}`, side: 'r' as const, y: by + BOUT(j), sig: s })),
+    ],
+  })
+  d.inPins.push({ sig: 'S1', label: 'S1', at: [PIN_X, by + BP.a1] })
+  d.inPins.push({ sig: 'S0', label: 'S0', at: [PIN_X, by + BP.a0] })
+  d.wires.push({ sig: 'S1', pts: [[PIN_X, by + BP.a1], [bx, by + BP.a1]] })
+  d.wires.push({ sig: 'S0', pts: [[PIN_X, by + BP.a0], [bx, by + BP.a0]] })
+
+  // Rails rise left to right so no decoder line crosses another.
+  const lane = [530, 510, 510, 530]
+  data.forEach((inp, k) => {
+    const rx = 330 + 20 * k
+    const and = `en${k}`
+    d.inPins.push({ sig: inp, label: inp, at: [PIN_X, cy(k) - 10] })
+    d.wires.push({ sig: inp, pts: [[PIN_X, cy(k) - 10], [gx, cy(k) - 10]] })
+    d.wires.push({ sig: dec[k], pts: [[bx + BLOCK_W, by + BOUT(k)], [rx, by + BOUT(k)], [rx, cy(k) + 10], [gx, cy(k) + 10]] })
+    gates.push({ kind: 'AND', ins: [inp, dec[k]], out: and })
+    d.gates.push({ kind: 'AND', x: gx, cy: cy(k), h: 40, out: and })
+    const pinY = orY - 15 + 10 * k
+    d.wires.push({ sig: and, pts: [[gateOutX('AND', gx, 40), cy(k)], [lane[k], cy(k)], [lane[k], pinY], [orX, pinY]] })
+  })
+  gates.push({ kind: 'OR', ins: ['en0', 'en1', 'en2', 'en3'], out: 'Y' })
+  d.gates.push({ kind: 'OR', x: orX, cy: orY, h: 50, out: 'Y' })
+  d.wires.push({ sig: 'Y', pts: [[gateOutX('OR', orX, 50), orY], [outX, orY]] })
+  d.outPins.push({ sig: 'Y', label: 'Y', at: [outX, orY] })
+  d.labels.push({ text: '4 × 2-input AND + 4-input OR', at: [gx - 10, cy(3) + 50], muted: true })
+
+  d.width = outX + 60
+  d.height = by + BLOCK_H + 30
+
+  return {
+    id: 'mux-4-dec',
+    title: '4-to-1 multiplexer from a 2-to-4 decoder',
+    short: '4→1 dec',
+    group: 'Multiplexers',
+    blurb:
+      'Slide 30. The 2-to-4 decoder turns S1 S0 into one active line, which enables exactly one AND gate; the 4-input OR passes that input to Y.',
+    inputs: ['S1', 'S0', ...data],
+    select: ['S1', 'S0'],
+    enable: false,
+    outputs: ['Y'],
+    gates,
+    drawing: d,
+    condensed: mux4Condensed(),
+  }
+}
+
+// Slide 32: 4-to-1 from three 2-to-1 MUXes. S0 picks within each pair, S1 picks the pair.
+function mux4Tree(): CircuitDef {
+  const d = emptyDrawing()
+  const w = 60
+  const h = 90
+  const mux = (p: string, x: number, y: number, s: string, i0: string, i1: string, out: string) => {
+    d.blocks.push({
+      x,
+      y,
+      w,
+      h,
+      title: '',
+      shape: 'mux',
+      pins: [
+        { label: '0', side: 'l', y: y + 25, sig: i0 },
+        { label: '1', side: 'l', y: y + 65, sig: i1 },
+        { label: '', side: 'r', y: y + 45, sig: out },
+        { label: 'S', side: 'b', x: x + w / 2, y: y + h - MUX_INSET / 2, sig: s },
+      ],
+    })
+    return mux2Gates(p, s, i0, i1, out)
+  }
+  const gates: Gate[] = [
+    ...mux('M0', 240, 50, 'S0', 'I0', 'I1', 'Y01'),
+    ...mux('M1', 240, 230, 'S0', 'I2', 'I3', 'Y23'),
+    ...mux('M2', 440, 140, 'S1', 'Y01', 'Y23', 'Y'),
+  ]
+  const sY = (y: number) => y + h - MUX_INSET / 2
+  ;[
+    ['I0', 75],
+    ['I1', 115],
+    ['I2', 255],
+    ['I3', 295],
+  ].forEach(([sig, y]) => {
+    d.inPins.push({ sig: sig as string, label: sig as string, at: [PIN_X, y as number] })
+    d.wires.push({ sig: sig as string, pts: [[PIN_X, y as number], [240, y as number]] })
+  })
+  d.inPins.push({ sig: 'S0', label: 'S0', at: [PIN_X, 380] })
+  d.wires.push({ sig: 'S0', pts: [[PIN_X, 380], [270, 380], [270, sY(230)]] })
+  d.wires.push({ sig: 'S0', pts: [[200, 380], [200, 175], [270, 175], [270, sY(50)]] })
+  d.dots.push({ sig: 'S0', at: [200, 380] })
+  d.inPins.push({ sig: 'S1', label: 'S1', at: [PIN_X, 420] })
+  d.wires.push({ sig: 'S1', pts: [[PIN_X, 420], [470, 420], [470, sY(140)]] })
+  d.wires.push({ sig: 'Y01', pts: [[240 + w, 95], [380, 95], [380, 165], [440, 165]] })
+  d.wires.push({ sig: 'Y23', pts: [[240 + w, 275], [380, 275], [380, 205], [440, 205]] })
+  d.labels.push({ text: "S0'I0 + S0·I1", at: [310, 87], muted: true })
+  d.labels.push({ text: "S0'I2 + S0·I3", at: [310, 267], muted: true })
+  d.wires.push({ sig: 'Y', pts: [[440 + w, 185], [580, 185]] })
+  d.outPins.push({ sig: 'Y', label: 'Y', at: [580, 185] })
+
+  d.width = 660
+  d.height = 450
+
+  return {
+    id: 'mux-4-tree',
+    title: '4-to-1 multiplexer from three 2-to-1',
+    short: '4→1 tree',
+    group: 'Multiplexers',
+    blurb:
+      'Slide 32. F = S1′(S0′I0 + S0·I1) + S1(S0′I2 + S0·I3): the first two MUXes use S0 to pick within each pair, and the last one uses S1 to pick the pair.',
+    inputs: ['S1', 'S0', 'I0', 'I1', 'I2', 'I3'],
+    select: ['S1', 'S0'],
+    enable: false,
+    outputs: ['Y'],
+    gates,
+    drawing: d,
+    condensed: mux4Condensed(),
+  }
+}
+
 export const CIRCUITS: CircuitDef[] = [
   flatDecoder(1, false),
   flatDecoder(2, false),
@@ -436,4 +661,7 @@ export const CIRCUITS: CircuitDef[] = [
   tree3to8(),
   tree4to16(),
   bcdTo7Seg(),
+  mux2to1(),
+  mux4Decoder(),
+  mux4Tree(),
 ]

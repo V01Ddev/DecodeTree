@@ -1,5 +1,5 @@
 import type { Drawing, Values } from './sim'
-import { gateWidth } from './circuits'
+import { gateWidth, MUX_INSET } from './circuits'
 
 interface Props {
   drawing: Drawing
@@ -21,11 +21,23 @@ export function Schematic({ drawing: d, values, scale, onToggle }: Props) {
       width={d.width * scale}
       height={d.height * scale}
       role="img"
-      aria-label="Decoder circuit schematic"
+      aria-label="Circuit schematic"
     >
       {d.blocks.map((b, i) => (
         <g key={`b${i}`} className="block">
-          <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={6} className="block-body" />
+          {b.shape === 'mux' ? (
+            <>
+              <polygon
+                points={`${b.x},${b.y} ${b.x + b.w},${b.y + MUX_INSET} ${b.x + b.w},${b.y + b.h - MUX_INSET} ${b.x},${b.y + b.h}`}
+                className="block-body"
+              />
+              <text x={b.x + b.w / 2 + 4} y={b.y + b.h / 2 + 4} textAnchor="middle" className="block-pin">
+                MUX
+              </text>
+            </>
+          ) : (
+            <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={6} className="block-body" />
+          )}
           {b.title && (
             <text x={b.x + b.w / 2} y={b.y - 8} textAnchor="middle" className="block-title">
               {b.title}
@@ -33,6 +45,17 @@ export function Schematic({ drawing: d, values, scale, onToggle }: Props) {
           )}
           {b.pins.map((p, j) => {
             const isOn = on(values, p.sig)
+            if (p.side === 'b') {
+              const px = p.x ?? b.x + b.w / 2
+              return (
+                <g key={j}>
+                  <circle cx={px} cy={p.y} r={3.5} className={isOn ? 'pin-dot on' : 'pin-dot off'} />
+                  <text x={px + 7} y={p.y + 14} textAnchor="start" className="block-pin">
+                    {p.label}
+                  </text>
+                </g>
+              )
+            }
             const left = p.side === 'l'
             return (
               <g key={j}>

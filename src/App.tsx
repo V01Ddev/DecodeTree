@@ -132,9 +132,19 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
-      const byDigit = circuit.inputs.find((n) => n.slice(1) === e.key)
+      const sel = circuit.select ?? []
+      const byDigit = circuit.inputs.find((n) => !sel.includes(n) && n.slice(1) === e.key)
       if (byDigit) {
         toggle(byDigit)
+      } else if ((e.key === 's' || e.key === 'S') && sel.length) {
+        // Step the select lines through 0, 1, 2, ... like counting in binary.
+        setInputs((v) => {
+          const cur = sel.reduce((acc, n) => acc * 2 + (v[n] ?? 0), 0)
+          const next = (cur + 1) % (1 << sel.length)
+          const out = { ...v }
+          sel.forEach((n, i) => (out[n] = ((next >> (sel.length - 1 - i)) & 1) as 0 | 1))
+          return out
+        })
       } else if ((e.key === 'e' || e.key === 'E') && circuit.enable) {
         toggle('EN')
       } else if (e.key === 'r' || e.key === 'R') {
@@ -160,6 +170,10 @@ export function App() {
   const code = circuit.inputs.map((n) => inputs[n] ?? 0).join('')
   const decimal = parseInt(code, 2)
   const activeOuts = circuit.outputs.filter((o) => values[o] === 1)
+  const sel = circuit.select ?? []
+  const dataInputs = circuit.inputs.filter((n) => !sel.includes(n))
+  const selCode = sel.map((n) => inputs[n] ?? 0).join('')
+  const picked = sel.length ? `I${parseInt(selCode, 2)}` : ''
 
   return (
     <div className="app">
@@ -249,7 +263,13 @@ export function App() {
               </button>
             </div>
             <div className="readout" aria-live="polite">
-              {circuit.enable && !inputs.EN ? (
+              {sel.length ? (
+                <>
+                  <span className="mono">{sel.join('')}</span> = <span className="mono">{selCode}</span>{' '}
+                  <span className="arrow">→</span> selects <b className="mono">{picked}</b> = {inputs[picked] ?? 0}{' '}
+                  <span className="arrow">→</span> <b className={values.Y ? 'hot' : ''}>Y = {values.Y ?? 0}</b>
+                </>
+              ) : circuit.enable && !inputs.EN ? (
                 <>
                   EN = 0 <span className="arrow">→</span> all outputs 0
                 </>
@@ -294,13 +314,19 @@ export function App() {
           </p>
           <p className="hint pointer-only">
             Click an input pin (the square boxes) to poke it, like Logisim’s poke tool. Keys:{' '}
-            {circuit.inputs.length > 1 ? (
+            {dataInputs.length > 1 ? (
               <>
-                <kbd>0</kbd>–<kbd>{circuit.inputs.length - 1}</kbd> toggle {circuit.inputs[circuit.inputs.length - 1]}–{circuit.inputs[0]}
+                <kbd>0</kbd>–<kbd>{dataInputs.length - 1}</kbd> toggle{' '}
+                {[...dataInputs].sort()[0]}–{[...dataInputs].sort()[dataInputs.length - 1]}
               </>
             ) : (
               <>
-                <kbd>0</kbd> toggles {circuit.inputs[0]}
+                <kbd>0</kbd> toggles {dataInputs[0]}
+              </>
+            )}
+            {sel.length > 0 && (
+              <>
+                , <kbd>S</kbd> steps the select {sel.length > 1 ? `lines ${sel.join(' ')}` : 'line'}
               </>
             )}
             {circuit.enable && (

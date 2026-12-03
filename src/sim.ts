@@ -28,7 +28,10 @@ export interface Drawing {
     w: number
     h: number
     title: string
-    pins: { label: string; side: 'l' | 'r'; y: number; sig: string }[]
+    /** 'mux' draws the trapezoid multiplexer symbol instead of a rectangle. */
+    shape?: 'mux'
+    /** Bottom pins ('b') also give x; their y is where the wire meets the body. */
+    pins: { label: string; side: 'l' | 'r' | 'b'; y: number; x?: number; sig: string }[]
   }[]
   labels: { text: string; at: Pt; anchor?: 'start' | 'middle' | 'end'; muted?: boolean }[]
   /** Optional 7-segment display; sigs are segments a..g in order. */
@@ -51,6 +54,14 @@ export interface CircuitDef {
   short: string
   /** Collapse rows with input value >= this into one row (if their outputs all match). */
   collapseFrom?: number
+  /** Select lines, MSB first, for multiplexers. The S key steps through them. */
+  select?: string[]
+  /**
+   * Condensed truth table (as on the slides): each row fixes some inputs and
+   * marks the rest 'X'. Outputs are simulated for every X combination and must
+   * agree, so a wrong row fails loudly instead of showing a wrong value.
+   */
+  condensed?: { cells: Record<string, Cell>; note?: string }[]
 }
 
 /** Evaluate the netlist. Gates may be listed in any order; we iterate until stable. */
@@ -95,6 +106,8 @@ export interface TruthRow {
   inCells: Cell[]
   /** When set, the input side is shown as this single label (e.g. "1010 – 1111"). */
   span?: string
+  /** Optional comment column, e.g. "1 = I2". */
+  note?: string
   outs: Bit[]
   /** Input assignment to apply when the row is clicked. */
   assign: Values
@@ -112,6 +125,30 @@ export function truthTable(c: CircuitDef): TruthRow[] {
   const evalOuts = (assign: Values) => {
     const v = simulate(c.gates, assign)
     return c.outputs.map((o) => v[o] ?? 0)
+  }
+
+  if (c.condensed) {
+    return c.condensed.map(({ cells, note }) => {
+      const fixed = c.inputs.filter((nm) => cells[nm] !== 'X')
+      const free = c.inputs.filter((nm) => cells[nm] === 'X')
+      const assign: Values = {}
+      fixed.forEach((nm) => (assign[nm] = cells[nm] as Bit))
+      const outs = evalOuts(assign)
+      for (let m = 1; m < 1 << free.length; m++) {
+        const a: Values = { ...assign }
+        free.forEach((nm, i) => (a[nm] = ((m >> i) & 1) as Bit))
+        if (evalOuts(a).join('') !== outs.join('')) {
+          throw new Error(`${c.id}: condensed row ${JSON.stringify(cells)} depends on an X input`)
+        }
+      }
+      return {
+        inCells: c.inputs.map((nm) => cells[nm]),
+        note,
+        outs,
+        assign,
+        matches: (cur: Values) => fixed.every((nm) => (cur[nm] ?? 0) === assign[nm]),
+      }
+    })
   }
   const assignFor = (k: number, en: Bit): Values => {
     const a: Values = {}

@@ -9,6 +9,7 @@ interface Props {
 
 export function TruthTable({ circuit: c, rows, values, onPick }: Props) {
   const inNames = [...(c.enable ? ['EN'] : []), ...c.inputs]
+  const hasNotes = rows.some((r) => r.note)
   return (
     <div className="tt-wrap">
       <table className="tt">
@@ -24,6 +25,7 @@ export function TruthTable({ circuit: c, rows, values, onPick }: Props) {
                 {o}
               </th>
             ))}
+            {hasNotes && <th className="note" />}
           </tr>
         </thead>
         <tbody>
@@ -52,6 +54,7 @@ export function TruthTable({ circuit: c, rows, values, onPick }: Props) {
                     {b}
                   </td>
                 ))}
+                {hasNotes && <td className="note">{r.note}</td>}
               </tr>
             )
           })}

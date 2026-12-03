@@ -103,7 +103,7 @@ select {
 .topbar {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 20px;
   padding: 10px 20px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
@@ -139,7 +139,7 @@ select {
 }
 .picker {
   display: flex;
-  gap: 22px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 .picker-group {
@@ -575,6 +575,12 @@ kbd {
   color: var(--ink-2);
   letter-spacing: 0.02em;
 }
+.tt td.note {
+  color: var(--muted);
+  text-align: left;
+  padding-left: 10px;
+  white-space: nowrap;
+}
 .tt td.x {
   color: var(--muted);
   font-style: italic;
@@ -588,6 +594,15 @@ kbd {
 .tt tr.active td.one {
   background: var(--on);
   color: var(--accent-ink);
+}
+
+/* When the circuit buttons don't fit beside the brand, give them their own
+   row instead of letting the credit and theme picker wrap underneath. */
+@media (max-width: 1760px) {
+  .picker {
+    order: 3;
+    width: 100%;
+  }
 }
 
 /* ---------- Narrow screens ---------- */
