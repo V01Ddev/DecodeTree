@@ -43,11 +43,23 @@ export function App() {
     setInputs(defaults(c))
     window.history.replaceState(null, '', `#${id}`)
     // Which circuits get used in class. An explicit path skips the host-prefix
-    // function in index.html, so the host is added here.
-    window.goatcounter?.count?.({ path: `${location.host}/circuit/${id}`, title: c.title, event: true })
+    // function in index.html, so the fixed name is repeated here.
+    window.goatcounter?.count?.({ path: `decodetree.v01d.dev/circuit/${id}`, title: c.title, event: true })
   }, [])
 
   const toggle = useCallback((sig: string) => setInputs((v) => ({ ...v, [sig]: v[sig] ? 0 : 1 })), [])
+
+  // replaceState doesn't fire hashchange, so this only hears links, manual
+  // edits and back/forward.
+  useEffect(() => {
+    const onHash = () => {
+      const id = readHash()
+      setCircuitId(id)
+      setInputs(defaults(CIRCUITS.find((c) => c.id === id)!))
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
 
   // Theme
   useEffect(() => {
@@ -152,8 +164,9 @@ export function App() {
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
         const cur = rows.findIndex((r) => r.matches(inputs))
-        const step = e.key === 'ArrowDown' ? 1 : -1
-        const next = (cur + step + rows.length) % rows.length
+        const down = e.key === 'ArrowDown'
+        // No matching row: Down starts at the first row, Up at the last.
+        const next = cur < 0 ? (down ? 0 : rows.length - 1) : (cur + (down ? 1 : -1) + rows.length) % rows.length
         setInputs({ ...defaults(circuit), ...inputs, ...rows[next].assign })
       }
     }
