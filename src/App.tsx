@@ -1,28 +1,18 @@
 import type React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CIRCUITS } from './circuits'
+import { defaults, parseHash, writeHash } from './hash'
 import { simulate, truthTable, type CircuitDef, type Values } from './sim'
 import { Schematic } from './Schematic'
 import { TruthTable } from './TruthTable'
 
-function defaults(c: CircuitDef): Values {
-  const v: Values = {}
-  c.inputs.forEach((n) => (v[n] = 0))
-  if (c.enable) v.EN = 1
-  return v
-}
-
-function readHash(): string {
-  const id = window.location.hash.slice(1)
-  return CIRCUITS.some((c) => c.id === id) ? id : 'tree-4'
-}
-
 type Theme = 'auto' | 'light' | 'dark'
 
 export function App() {
-  const [circuitId, setCircuitId] = useState(readHash)
-  const circuit = CIRCUITS.find((c) => c.id === circuitId)!
-  const [inputs, setInputs] = useState<Values>(() => defaults(circuit))
+  const [initial] = useState(() => parseHash(window.location.hash))
+  const [circuit, setCircuit] = useState(initial.circuit)
+  const [inputs, setInputs] = useState<Values>(initial.inputs)
+  const circuitId = circuit.id
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const [fitScale, setFitScale] = useState(1)
   const [theme, setTheme] = useState<Theme>(() => {
@@ -39,9 +29,8 @@ export function App() {
 
   const select = useCallback((id: string) => {
     const c = CIRCUITS.find((x) => x.id === id)!
-    setCircuitId(id)
+    setCircuit(c)
     setInputs(defaults(c))
-    window.history.replaceState(null, '', `#${id}`)
     // Which circuits get used in class. An explicit path skips the host-prefix
     // function in index.html, so the fixed name is repeated here.
     window.goatcounter?.count?.({ path: `decodetree.v01d.dev/circuit/${id}`, title: c.title, event: true })
@@ -49,17 +38,18 @@ export function App() {
 
   const toggle = useCallback((sig: string) => setInputs((v) => ({ ...v, [sig]: v[sig] ? 0 : 1 })), [])
 
-  // replaceState doesn't fire hashchange, so this only hears links, manual
-  // edits and back/forward.
+  // The hash holds the circuit and its inputs. replaceState doesn't fire
+  // hashchange, so this only hears links, manual edits and back/forward.
   useEffect(() => {
     const onHash = () => {
-      const id = readHash()
-      setCircuitId(id)
-      setInputs(defaults(CIRCUITS.find((c) => c.id === id)!))
+      const next = parseHash(window.location.hash)
+      setCircuit(next.circuit)
+      setInputs(next.inputs)
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+  useEffect(() => writeHash(circuit, inputs), [circuit, inputs])
 
   // Theme
   useEffect(() => {

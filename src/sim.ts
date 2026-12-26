@@ -64,6 +64,11 @@ export interface CircuitDef {
   condensed?: { cells: Record<string, Cell>; note?: string }[]
 }
 
+/** Input names in truth-table column order: EN first if there is one. */
+export function inputColumns(c: CircuitDef): string[] {
+  return [...(c.enable ? ['EN'] : []), ...c.inputs]
+}
+
 /** Evaluate the netlist. Gates may be listed in any order; we iterate until stable. */
 export function simulate(gates: Gate[], inputs: Values): Values {
   const v: Values = { ...inputs }
@@ -192,7 +197,7 @@ export function truthTable(c: CircuitDef): TruthRow[] {
   return rows
 
   function fullRow(a: Values): TruthRow {
-    const names = [...(c.enable ? ['EN'] : []), ...c.inputs]
+    const names = inputColumns(c)
     return {
       inCells: names.map((nm) => a[nm]),
       outs: evalOuts(a),
