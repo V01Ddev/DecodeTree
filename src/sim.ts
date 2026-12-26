@@ -2,7 +2,9 @@
 
 export type Bit = 0 | 1
 export type Values = Record<string, Bit>
-export type GateKind = 'NOT' | 'AND' | 'OR' | 'NOR' | 'BUF'
+export type GateKind = 'NOT' | 'AND' | 'OR' | 'NOR' | 'BUF' | ConstKind
+/** Constant sources: no inputs, output fixed at 0 or 1. */
+export type ConstKind = 'ZERO' | 'ONE'
 
 /** A logic gate in the netlist. Signals are plain string names. */
 export interface Gate {
@@ -19,7 +21,9 @@ export interface Drawing {
   height: number
   wires: { sig: string; pts: Pt[] }[]
   dots: { sig: string; at: Pt }[]
-  gates: { kind: GateKind; x: number; cy: number; h: number; out: string }[]
+  gates: { kind: Exclude<GateKind, ConstKind>; x: number; cy: number; h: number; out: string }[]
+  /** Constant 0 / 1 sources; `at` is where the wire leaves. */
+  consts: { sig: string; at: Pt }[]
   inPins: { sig: string; label: string; at: Pt }[]
   outPins: { sig: string; label: string; at: Pt }[]
   blocks: {
@@ -60,8 +64,16 @@ export interface CircuitDef {
    * Condensed truth table (as on the slides): each row fixes some inputs and
    * marks the rest 'X'. Outputs are simulated for every X combination and must
    * agree, so a wrong row fails loudly instead of showing a wrong value.
+   * Outputs named in `dontCare` are shown as X whatever the netlist gives.
    */
-  condensed?: { cells: Record<string, Cell>; note?: string }[]
+  condensed?: { cells: Record<string, Cell>; note?: string; dontCare?: string[] }[]
+  /** Replaces the default readout. Steps are separated by ' → '. */
+  readout?: (values: Values) => string
+}
+
+/** Input names in truth-table column order: EN first if there is one. */
+export function inputColumns(c: CircuitDef): string[] {
+  return [...(c.enable ? ['EN'] : []), ...c.inputs]
 }
 
 /** Evaluate the netlist. Gates may be listed in any order; we iterate until stable. */
@@ -88,6 +100,12 @@ export function simulate(gates: Gate[], inputs: Values): Values {
         case 'BUF':
           out = ins[0]
           break
+        case 'ZERO':
+          out = 0
+          break
+        case 'ONE':
+          out = 1
+          break
       }
       if (v[g.out] !== out) {
         v[g.out] = out
@@ -108,7 +126,7 @@ export interface TruthRow {
   span?: string
   /** Optional comment column, e.g. "1 = I2". */
   note?: string
-  outs: Bit[]
+  outs: Cell[]
   /** Input assignment to apply when the row is clicked. */
   assign: Values
   matches: (cur: Values) => boolean
@@ -128,16 +146,17 @@ export function truthTable(c: CircuitDef): TruthRow[] {
   }
 
   if (c.condensed) {
-    return c.condensed.map(({ cells, note }) => {
+    return c.condensed.map(({ cells, note, dontCare = [] }) => {
       const fixed = c.inputs.filter((nm) => cells[nm] !== 'X')
       const free = c.inputs.filter((nm) => cells[nm] === 'X')
       const assign: Values = {}
       fixed.forEach((nm) => (assign[nm] = cells[nm] as Bit))
-      const outs = evalOuts(assign)
+      const shown = (a: Values): Cell[] => evalOuts(a).map((b, i) => (dontCare.includes(c.outputs[i]) ? 'X' : b))
+      const outs = shown(assign)
       for (let m = 1; m < 1 << free.length; m++) {
         const a: Values = { ...assign }
         free.forEach((nm, i) => (a[nm] = ((m >> i) & 1) as Bit))
-        if (evalOuts(a).join('') !== outs.join('')) {
+        if (shown(a).join('') !== outs.join('')) {
           throw new Error(`${c.id}: condensed row ${JSON.stringify(cells)} depends on an X input`)
         }
       }
@@ -192,7 +211,7 @@ export function truthTable(c: CircuitDef): TruthRow[] {
   return rows
 
   function fullRow(a: Values): TruthRow {
-    const names = [...(c.enable ? ['EN'] : []), ...c.inputs]
+    const names = inputColumns(c)
     return {
       inCells: names.map((nm) => a[nm]),
       outs: evalOuts(a),

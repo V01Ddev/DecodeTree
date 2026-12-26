@@ -1,4 +1,4 @@
-import type { CircuitDef, TruthRow, Values } from './sim'
+import { inputColumns, type CircuitDef, type TruthRow, type Values } from './sim'
 
 interface Props {
   circuit: CircuitDef
@@ -8,7 +8,7 @@ interface Props {
 }
 
 export function TruthTable({ circuit: c, rows, values, onPick }: Props) {
-  const inNames = [...(c.enable ? ['EN'] : []), ...c.inputs]
+  const inNames = inputColumns(c)
   const hasNotes = rows.some((r) => r.note)
   return (
     <div className="tt-wrap">
@@ -50,7 +50,7 @@ export function TruthTable({ circuit: c, rows, values, onPick }: Props) {
                   ))
                 )}
                 {r.outs.map((b, i) => (
-                  <td key={i} className={b ? 'one' : 'zero'}>
+                  <td key={i} className={b === 'X' ? 'x' : b ? 'one' : 'zero'}>
                     {b}
                   </td>
                 ))}
