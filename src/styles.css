@@ -331,7 +331,7 @@ select {
 .stage-wrap {
   position: relative;
   flex: 1;
-  min-height: 320px;
+  min-height: 300px;
 }
 .stage {
   position: absolute;
@@ -479,6 +479,18 @@ kbd {
   fill: var(--on);
   stroke: var(--on);
 }
+/* Constant sources: dashed so they don't look like pins you can toggle. */
+.const rect {
+  fill: var(--block-fill);
+  stroke: var(--gate);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+.const text {
+  font-size: 13px;
+  font-weight: 700;
+  fill: var(--ink);
+}
 .block-body {
   fill: var(--block-fill);
   stroke: var(--gate);
@@ -579,7 +591,9 @@ kbd {
   color: var(--muted);
   text-align: left;
   padding-left: 10px;
-  white-space: nowrap;
+  /* Short notes stay on one line; long ones wrap instead of widening the table. */
+  min-width: 10ch;
+  max-width: 22ch;
 }
 .tt td.x {
   color: var(--muted);
@@ -598,7 +612,7 @@ kbd {
 
 /* When the circuit buttons don't fit beside the brand, give them their own
    row instead of letting the credit and theme picker wrap underneath. */
-@media (max-width: 1760px) {
+@media (max-width: 2240px) {
   .picker {
     order: 3;
     width: 100%;

@@ -1,10 +1,13 @@
 import type React from 'react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CIRCUITS } from './circuits'
 import { defaults, parseHash, writeHash } from './hash'
 import { simulate, truthTable, type CircuitDef, type Values } from './sim'
 import { Schematic } from './Schematic'
 import { TruthTable } from './TruthTable'
+
+/** Key that toggles an input: the digit of I3, d6, ..., or the letter of X, a, ... */
+const keyFor = (name: string) => /^\D+(\d)$/.exec(name)?.[1] ?? name
 
 type Theme = 'auto' | 'light' | 'dark'
 
@@ -135,9 +138,9 @@ export function App() {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
       const sel = circuit.select ?? []
-      const byDigit = circuit.inputs.find((n) => !sel.includes(n) && n.slice(1) === e.key)
-      if (byDigit) {
-        toggle(byDigit)
+      const byKey = circuit.inputs.find((n) => !sel.includes(n) && keyFor(n).toLowerCase() === e.key.toLowerCase())
+      if (byKey) {
+        toggle(byKey)
       } else if ((e.key === 's' || e.key === 'S') && sel.length) {
         // Step the select lines through 0, 1, 2, ... like counting in binary.
         setInputs((v) => {
@@ -176,6 +179,8 @@ export function App() {
   const sel = circuit.select ?? []
   const dataInputs = circuit.inputs.filter((n) => !sel.includes(n))
   const selCode = sel.map((n) => inputs[n] ?? 0).join('')
+  const numbered = dataInputs.filter((n) => keyFor(n) !== n).sort()
+  const lettered = dataInputs.filter((n) => keyFor(n) === n)
   const picked = sel.length ? `I${parseInt(selCode, 2)}` : ''
 
   return (
@@ -256,7 +261,7 @@ export function App() {
                 </button>
               )}
               {circuit.inputs.map((n) => (
-                <button key={n} className={`bit ${inputs[n] ? 'on' : ''}`} onClick={() => toggle(n)} title={`Shortcut: ${n.slice(1)}`}>
+                <button key={n} className={`bit ${inputs[n] ? 'on' : ''}`} onClick={() => toggle(n)} title={sel.includes(n) ? 'Shortcut: S steps the select lines' : `Shortcut: ${keyFor(n)}`}>
                   <span>{n}</span>
                   <b>{inputs[n] ?? 0}</b>
                 </button>
@@ -266,7 +271,14 @@ export function App() {
               </button>
             </div>
             <div className="readout" aria-live="polite">
-              {sel.length ? (
+              {circuit.readout ? (
+                circuit.readout(values).split(' → ').map((part, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && <span className="arrow"> → </span>}
+                    {part}
+                  </Fragment>
+                ))
+              ) : sel.length ? (
                 <>
                   <span className="mono">{sel.join('')}</span> = <span className="mono">{selCode}</span>{' '}
                   <span className="arrow">→</span> selects <b className="mono">{picked}</b> = {inputs[picked] ?? 0}{' '}
@@ -317,14 +329,22 @@ export function App() {
           </p>
           <p className="hint pointer-only">
             Click an input pin (the square boxes) to poke it, like Logisim’s poke tool. Keys:{' '}
-            {dataInputs.length > 1 ? (
+            {numbered.length > 1 && (
               <>
-                <kbd>0</kbd>–<kbd>{dataInputs.length - 1}</kbd> toggle{' '}
-                {[...dataInputs].sort()[0]}–{[...dataInputs].sort()[dataInputs.length - 1]}
+                <kbd>0</kbd>–<kbd>{numbered.length - 1}</kbd> toggle {numbered[0]}–{numbered[numbered.length - 1]}
               </>
-            ) : (
+            )}
+            {numbered.length === 1 && (
               <>
-                <kbd>0</kbd> toggles {dataInputs[0]}
+                <kbd>0</kbd> toggles {numbered[0]}
+              </>
+            )}
+            {lettered.length > 0 && (
+              <>
+                {lettered.map((n) => (
+                  <kbd key={n}>{n}</kbd>
+                ))}{' '}
+                toggle the inputs
               </>
             )}
             {sel.length > 0 && (

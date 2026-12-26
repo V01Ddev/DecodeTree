@@ -117,6 +117,19 @@ export function Schematic({ drawing: d, values, scale, onToggle }: Props) {
         )
       })}
 
+      {d.consts.map((k, i) => {
+        const isOn = on(values, k.sig)
+        const [x, y] = k.at
+        return (
+          <g key={`k${i}`} className={isOn ? 'const on' : 'const off'} aria-label={`Constant ${isOn ? 1 : 0}`}>
+            <rect x={x - 20} y={y - 10} width={20} height={20} rx={10} />
+            <text x={x - 10} y={y + 4.5} textAnchor="middle">
+              {isOn ? 1 : 0}
+            </text>
+          </g>
+        )
+      })}
+
       {d.sevenSeg && <SevenSeg {...d.sevenSeg} values={values} />}
 
       {d.labels.map((l, i) => (
